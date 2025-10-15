@@ -67,9 +67,9 @@ ai_model = PolicyNetwork().to(DEVICE)
 try:
     ai_model.load_state_dict(torch.load("policy_model_v2.pth", map_location=DEVICE))
     ai_model.eval() # 모델을 평가 모드로 설정 (배치 정규화 등이 학습 모드와 다르게 동작)
-    print(f"✅ AI 모델 'policy_model_v2.pth' 로드 완료. [사용 장치: {str(DEVICE).upper()}]")
+    print(f"AI 모델 'policy_model_v2.pth' 로드 완료. [사용 장치: {str(DEVICE).upper()}]")
 except FileNotFoundError:
-    print("🚨 'policy_model_v2.pth' 파일을 찾을 수 없습니다. 모델을 학습시키지 않았거나 파일 경로가 잘못되었습니다.")
+    print("'policy_model_v2.pth' 파일을 찾을 수 없습니다. 모델을 학습시키지 않았거나 파일 경로가 잘못되었습니다.")
     print("AI는 무작위 수를 두도록 설정됩니다.")
     ai_model = None # 모델 로드 실패 시 None으로 설정하여 무작위 AI 사용
 
@@ -240,7 +240,7 @@ while True:
         # AI가 생각하는 시간을 주기 위해 잠시 대기
         pygame.time.delay(500) # 0.5초 대기 (필요에 따라 조절)
         
-        # 💡 학습된 모델을 사용하여 AI가 수를 선택
+        # 학습된 모델을 사용하여 AI가 수를 선택
         move = get_ai_move(env.board, ai_model)
         
         if move:

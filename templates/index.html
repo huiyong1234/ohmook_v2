@@ -14,16 +14,20 @@
             min-height: 100vh;
             background-color: #f0f0f0;
             margin: 0;
+            padding: 20px 0;
         }
-        h1 {
+        h1, h2 {
             color: #333;
         }
-        #game-container {
+        .container {
             background-color: #fff;
             padding: 20px;
             border-radius: 8px;
             box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
             text-align: center;
+            margin-bottom: 20px;
+            width: 90%;
+            max-width: 600px;
         }
         canvas {
             border: 1px solid #333;
@@ -33,7 +37,9 @@
             margin-top: 15px;
             display: flex;
             align-items: center;
+            justify-content: center;
             gap: 10px;
+            flex-wrap: wrap;
         }
         button {
             padding: 10px 20px;
@@ -45,8 +51,18 @@
             color: white;
             transition: background-color 0.3s ease;
         }
-        button:hover {
+        button:hover:not(:disabled) {
             background-color: #45a049;
+        }
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #train-button {
+            background-color: #008CBA; /* 파란색 */
+        }
+        #train-button:hover:not(:disabled) {
+            background-color: #007B9A;
         }
         select {
             padding: 8px;
@@ -54,39 +70,63 @@
             border-radius: 5px;
             border: 1px solid #ccc;
         }
-        #message {
+        #message, #training-status {
             margin-top: 10px;
             font-size: 18px;
             font-weight: bold;
             color: #333;
         }
+        #model-status-text {
+            font-size: 16px;
+            color: #555;
+        }
     </style>
 </head>
 <body>
-    <div id="game-container">
+    <div id="game-container" class="container">
         <h1>AI 오목 게임</h1>
         <canvas id="omokCanvas"></canvas>
         <div id="controls">
-            <label for="playerColor">내가 둘 돌:</label>
+            <label for="playerColor">내 돌 색상:</label>
             <select id="playerColor">
                 <option value="black">흑돌 (선공)</option>
                 <option value="white">백돌 (후공)</option>
             </select>
-            <button id="startGameBtn">Start Game</button>
+            <button id="startGameBtn">게임 시작</button>
         </div>
         <p id="message">게임 시작 버튼을 누르세요.</p>
     </div>
 
+    <div id="model-management-container" class="container">
+        <h2>모델 관리</h2>
+        <div id="model-status">
+            <p id="model-status-text">현재 모델 레벨: <strong id="model-level">불러오는 중...</strong></p>
+            <p>학습 데이터 적응도 (Loss): <strong id="model-loss">N/A</strong></p>
+        </div>
+        <div id="training-controls">
+            <button id="train-button">강화 학습 시작</button>
+        </div>
+        <p id="training-status"></p>
+    </div>
+
+
     <script>
+        // --- DOM 요소 가져오기 ---
         const canvas = document.getElementById('omokCanvas');
         const ctx = canvas.getContext('2d');
         const startGameBtn = document.getElementById('startGameBtn');
-        const playerColorSelect = document.getElementById('playerColor'); // 추가
+        const playerColorSelect = document.getElementById('playerColor');
         const messageDisplay = document.getElementById('message');
+        
+        // ✨ 모델 관리 UI 요소
+        const modelLevelDisplay = document.getElementById('model-level');
+        const trainButton = document.getElementById('train-button');
+        const trainingStatusDisplay = document.getElementById('training-status');
 
+        // --- 상수 및 전역 변수 ---
         const BOARD_SIZE = 15;
         const CELL_SIZE = 40; 
-        const MARGIN = 60;   
+        const MARGIN = 30;   
         const BOARD_WIDTH = (BOARD_SIZE - 1) * CELL_SIZE + MARGIN * 2;
         const BOARD_HEIGHT = (BOARD_SIZE - 1) * CELL_SIZE + MARGIN * 2;
 
@@ -94,16 +134,15 @@
         canvas.height = BOARD_HEIGHT;
 
         let currentBoard = [];
-        let currentPlayer = 1; // 1: 흑돌, 2: 백돌
+        let currentPlayer = 1;
         let gameDone = false;
         let winner = null;
         let aiLastMove = null; 
-        let humanPlayerId = 1; // 사용자가 선택한 돌의 ID (1 또는 2)
+        let humanPlayerId = 1;
 
-        // 보드를 그리는 함수 (이전과 동일)
+        // --- 그리기 함수 ---
         function drawBoard(board) {
             ctx.clearRect(0, 0, canvas.width, canvas.height); 
-
             ctx.fillStyle = '#f7e0c0'; 
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -120,30 +159,32 @@
                 ctx.stroke();
             }
 
-            const starPoints = [
-                [3, 3], [3, 11], [11, 3], [11, 11], 
-                [7, 7] 
-            ];
+            const starPoints = [[3, 3], [3, 11], [11, 3], [11, 11], [7, 7]];
             ctx.fillStyle = '#333'; 
             starPoints.forEach(([x, y]) => {
                 ctx.beginPath();
-                ctx.arc(MARGIN + x * CELL_SIZE, MARGIN + y * CELL_SIZE, 3, 0, Math.PI * 2);
+                ctx.arc(MARGIN + x * CELL_SIZE, MARGIN + y * CELL_SIZE, 4, 0, Math.PI * 2);
                 ctx.fill();
             });
+
+            if (!board || board.length === 0) return;
 
             for (let r = 0; r < BOARD_SIZE; r++) {
                 for (let c = 0; c < BOARD_SIZE; c++) {
                     if (board[r][c] !== 0) {
                         const player = board[r][c];
-                        const color = player === 1 ? 'black' : '#888888'; 
+                        const color = player === 1 ? 'black' : 'white';
+                        const strokeColor = player === 1 ? 'black' : '#555';
 
                         ctx.beginPath();
                         const centerX = MARGIN + c * CELL_SIZE; 
                         const centerY = MARGIN + r * CELL_SIZE; 
-                        ctx.arc(centerX, centerY, CELL_SIZE / 2 - 5, 0, Math.PI * 2); 
+                        ctx.arc(centerX, centerY, CELL_SIZE / 2 - 4, 0, Math.PI * 2); 
                         ctx.fillStyle = color;
                         ctx.fill();
-                        ctx.closePath();
+                        ctx.strokeStyle = strokeColor;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
                     }
                 }
             }
@@ -155,94 +196,63 @@
                 ctx.arc(aiCenterX, aiCenterY, 7, 0, Math.PI * 2); 
                 ctx.fillStyle = 'red';
                 ctx.fill();
-                ctx.closePath();
             }
         }
 
-        // 메시지를 업데이트하는 함수
+        // --- 메시지 업데이트 함수 ---
         function updateMessage() {
             if (gameDone) {
-                if (winner === 1) {
-                    messageDisplay.textContent = "게임 종료! 흑돌 승리!";
-                    messageDisplay.style.color = 'blue';
-                } else if (winner === 2) {
-                    messageDisplay.textContent = "게임 종료! 백돌 승리!";
-                    messageDisplay.style.color = 'red';
-                } else if (winner === 0) {
-                    messageDisplay.textContent = "게임 종료! 무승부입니다!";
-                    messageDisplay.style.color = 'green';
-                }
+                if (winner === 1) messageDisplay.textContent = "게임 종료! 흑돌 승리!";
+                else if (winner === 2) messageDisplay.textContent = "게임 종료! 백돌 승리!";
+                else if (winner === 0) messageDisplay.textContent = "게임 종료! 무승부입니다!";
             } else {
                 const currentPlayerColor = currentPlayer === 1 ? '흑돌' : '백돌';
                 const whoseTurn = (currentPlayer === humanPlayerId) ? '내' : 'AI';
                 messageDisplay.textContent = `${currentPlayerColor} 턴 (${whoseTurn} 차례)입니다.`;
-                messageDisplay.style.color = '#333';
             }
         }
 
-        // 새 게임 시작 요청
+        // --- 게임 로직 (API 통신) ---
         startGameBtn.addEventListener('click', async () => {
-            const selectedColor = playerColorSelect.value; // 사용자가 선택한 돌 색깔
-            humanPlayerId = (selectedColor === 'black') ? 1 : 2; // 내 돌 ID 설정
-
+            humanPlayerId = (playerColorSelect.value === 'black') ? 1 : 2;
+            messageDisplay.textContent = '새로운 게임을 서버에 요청하는 중...';
             try {
                 const response = await fetch('/start_game', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ player_color: selectedColor }) // 선택된 돌 색깔 전달
+                    body: JSON.stringify({ player_color: playerColorSelect.value })
                 });
                 const data = await response.json();
-                if (response.ok) {
-                    currentBoard = data.board;
-                    currentPlayer = data.current_player; 
-                    gameDone = data.done;
-                    winner = data.winner;
-                    aiLastMove = null; 
-
-                    // AI가 먼저 수를 두었다면 (사용자가 백돌 선택)
-                    if (data.ai_first_move) {
-                        aiLastMove = data.ai_first_move;
-                    }
-                    
-                    drawBoard(currentBoard);
-                    updateMessage();
-                } else {
-                    console.error('Error starting game:', data.error);
-                    messageDisplay.textContent = `Error starting game: ${data.error}`;
-                }
+                if (!response.ok) throw new Error(data.error || 'Unknown error');
+                
+                currentBoard = data.board;
+                currentPlayer = data.current_player; 
+                gameDone = data.done;
+                winner = data.winner;
+                aiLastMove = data.ai_first_move || null;
+                
+                drawBoard(currentBoard);
+                updateMessage();
             } catch (error) {
-                console.error('Network error starting game:', error);
-                messageDisplay.textContent = 'Error starting game. Please try again.';
+                messageDisplay.textContent = `게임 시작 오류: ${error.message}`;
             }
         });
 
-        // 캔버스 클릭 이벤트 (사용자 수 두기)
         canvas.addEventListener('click', async function(event) {
-            // 게임 종료되었거나 내 턴이 아니면 클릭 무시
-            if (gameDone || currentPlayer !== humanPlayerId) { 
-                if (currentPlayer !== humanPlayerId && !gameDone) {
-                    messageDisplay.textContent = "지금은 AI 턴입니다. 잠시 기다려주세요.";
-                }
-                return;
-            }
+            if (gameDone || currentPlayer !== humanPlayerId) return;
 
-            const clickX = event.offsetX;
-            const clickY = event.offsetY;
+            const rect = canvas.getBoundingClientRect();
+            const clickX = event.clientX - rect.left;
+            const clickY = event.clientY - rect.top;
 
             const x = Math.round((clickX - MARGIN) / CELL_SIZE);
             const y = Math.round((clickY - MARGIN) / CELL_SIZE);
             
-            if (x < 0 || x >= BOARD_SIZE || y < 0 || y >= BOARD_SIZE) {
-                messageDisplay.textContent = "유효하지 않은 위치입니다. 보드 안을 클릭하세요.";
+            if (x < 0 || x >= BOARD_SIZE || y < 0 || y >= BOARD_SIZE || currentBoard[y][x] !== 0) {
                 return;
             }
 
-            if (currentBoard[y][x] !== 0) {
-                messageDisplay.textContent = "이미 돌이 놓인 칸입니다. 다른 곳을 선택하세요.";
-                return;
-            }
-
-            // 사용자 수 두기 요청
+            messageDisplay.textContent = 'AI가 응답을 계산하는 중...';
             try {
                 const response = await fetch('/make_move', {
                     method: 'POST',
@@ -250,29 +260,64 @@
                     body: JSON.stringify({ x: x, y: y })
                 });
                 const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unknown error');
 
-                if (response.ok) {
-                    currentBoard = data.board;
-                    currentPlayer = data.current_player; 
-                    gameDone = data.done;
-                    winner = data.winner;
-                    aiLastMove = data.ai_move; 
+                currentBoard = data.board;
+                currentPlayer = data.current_player; 
+                gameDone = data.done;
+                winner = data.winner;
+                aiLastMove = data.ai_move; 
 
-                    drawBoard(currentBoard); 
-                    updateMessage(); 
-
-                } else {
-                    console.error('Error making move:', data.error);
-                    messageDisplay.textContent = `Error making move: ${data.error}. Please try again.`;
-                }
+                drawBoard(currentBoard); 
+                updateMessage(); 
             } catch (error) {
-                console.error('Network error making move:', error);
-                messageDisplay.textContent = 'Error making move. Please try again.';
+                messageDisplay.textContent = `수 처리 중 오류: ${error.message}`;
             }
         });
 
-        drawBoard(currentBoard); 
-        updateMessage();
+        // --- ✨ 모델 관리 로직 ---
+        async function updateModelStatus() {
+            try {
+                const response = await fetch('/model_status');
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unknown error');
+
+                modelLevelDisplay.textContent = `Lv.${data.total_trained_games} (마지막 학습: ${data.last_training_time})`;
+                document.getElementById('model-loss').textContent = data.last_training_loss || 'N/A';
+            } catch (error) {
+                modelLevelDisplay.textContent = '상태를 불러올 수 없습니다.';
+                console.error('Error fetching model status:', error);
+            }
+        }
+
+        trainButton.addEventListener('click', async () => {
+            trainButton.disabled = true;
+            trainingStatusDisplay.textContent = '새로운 게임 데이터로 강화 학습을 시작합니다... (서버 상태에 따라 시간이 걸릴 수 있습니다)';
+            trainingStatusDisplay.style.color = '#007B9A';
+
+            try {
+                const response = await fetch('/train_model', { method: 'POST' });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unknown error');
+
+                trainingStatusDisplay.textContent = data.message;
+                trainingStatusDisplay.style.color = 'green';
+                await updateModelStatus(); // 학습 완료 후 상태 업데이트
+
+            } catch (error) {
+                trainingStatusDisplay.textContent = `학습 중 오류 발생: ${error.message}`;
+                trainingStatusDisplay.style.color = 'red';
+                console.error('Error during training:', error);
+            } finally {
+                trainButton.disabled = false;
+            }
+        });
+
+        // --- 초기화 ---
+        window.addEventListener('load', () => {
+            drawBoard([]);
+            updateModelStatus();
+        });
     </script>
 </body>
 </html>

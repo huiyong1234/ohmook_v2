@@ -20,7 +20,7 @@ def migrate_data():
         cursor.execute("DELETE FROM moves")
         cursor.execute("DELETE FROM games")
         conn.commit()
-        print("✅ 기존 'games' 및 'moves' 테이블 데이터 삭제 완료.")
+        print("기존 'games' 및 'moves' 테이블 데이터 삭제 완료.")
 
         data_files = [f for f in os.listdir(OLD_DATA_DIR) if f.endswith('.pkl')]
         print(f"'{OLD_DATA_DIR}' 폴더에서 {len(data_files)}개의 데이터 파일을 찾았습니다.")
@@ -61,7 +61,7 @@ def migrate_data():
                 total_migrated_games += 1
         
         conn.commit()
-        print(f"\n✅ 데이터 마이그레이션 완료! 총 {total_migrated_games}개의 게임이 저장되었습니다.")
+        print(f"\n데이터 마이그레이션 완료! 총 {total_migrated_games}개의 게임이 저장되었습니다.")
 
     except sqlite3.Error as e:
         print(f"데이터베이스 오류 발생: {e}")

@@ -10,7 +10,7 @@ class OmokEnv:
         self.current_player = 1 
         self.done = False       
         self.winner = -1        
-        self.total_moves = 0  # ✨ total_moves 속성 추가 및 초기화
+        self.total_moves = 0  # total_moves 속성 추가 및 초기화
         self.reset() 
 
     def reset(self):
@@ -18,7 +18,7 @@ class OmokEnv:
         self.current_player = 1 
         self.done = False
         self.winner = -1
-        self.total_moves = 0  # ✨ reset 시 total_moves 초기화
+        self.total_moves = 0  # reset 시 total_moves 초기화
         return self.board, self.current_player, self.done, self.winner
 
     def is_valid(self, x, y):
@@ -33,13 +33,13 @@ class OmokEnv:
             return self.board, 0, self.done, {'invalid_move': True}
 
         self.board[y][x] = self.current_player # 현재 플레이어의 돌을 놓습니다.
-        self.total_moves += 1 # ✨ 수가 두어질 때마다 total_moves 증가
+        self.total_moves += 1 # 수가 두어질 때마다 total_moves 증가
 
         # 게임 종료 여부 및 승자 확인
         if self._check_win(x, y):
             self.done = True
             self.winner = self.current_player
-        elif self.total_moves == self.BOARD_SIZE * self.BOARD_SIZE: # ✨ 보드가 가득 찼는지 확인 (무승부)
+        elif self.total_moves == self.BOARD_SIZE * self.BOARD_SIZE: # 보드가 가득 찼는지 확인 (무승부)
             self.done = True
             self.winner = 0 # 0은 무승부
         else:
@@ -71,7 +71,7 @@ class OmokEnv:
                 else:
                     break
             # 반대 방향으로도 최대 4칸까지 탐색
-            for step in range(1, 15): # 총 5개 연속이 되도록 반대 방향 탐색 길이를 충분히 늘림
+            for step in range(1, 5):
                 nx, ny = x - dx * step, y - dy * step
                 if 0 <= nx < self.BOARD_SIZE and 0 <= ny < self.BOARD_SIZE and self.board[ny][nx] == player:
                     count += 1
